@@ -1,0 +1,29 @@
+# Ejecutables
+ssh
+*.out
+*.exe
+
+# Objetos
+*.o
+*.a
+*.so
+
+# Archivos de dependencias
+*.d
+
+# Directorios de compilación
+build/
+bin/
+dist/
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
+
+# Linux
+*~
+
+# Logs
+*.log
