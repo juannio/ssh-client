@@ -2,11 +2,40 @@
 
 #include "packet.h"
 #include "mystring.h"  // my_strlen, line_len
+#include "net.h"       // my_strlen, line_len
 #include <arpa/inet.h> // htonl, ntohl
 #include <stdio.h>     // printf, fprintf
 #include <string.h>    // memcpy
+#include <unistd.h>
 
-int parse_name_list(unsigned char *packet_body, uint32_t *c, uint32_t total_read) {
+ssize_t read_next_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session *s) {
+
+    // Binary packet protocl RFC 4253
+    // Each packet comes as:
+    // [  4 bytes: packet_length  ][  packet  ]
+
+    // RFC limit
+    const uint32_t MAX_PKT_SIZE = 35000;
+
+    // Get length
+    uint32_t pkt_len;
+    if (read_n_bytes(s->fd, (unsigned char *)&pkt_len, 4) <= 0)
+        return -1;
+    pkt_len = htonl(pkt_len);
+
+    if (pkt_len > MAX_PKT_SIZE)
+        return -1;
+    if (buf_len < pkt_len)
+        return -1;
+
+    // Read the rest of the packet
+    if (read_n_bytes(s->fd, buf, pkt_len) <= 0)
+        return -1;
+
+    return pkt_len;
+}
+
+int parse_name_list(unsigned char *packet_body, uint32_t *c, ssize_t total_read) {
     const int LEN_BYTES = 4;
     // printf("Current name list offset: %u\n", *c);
     unsigned char *name_list = &packet_body[*c];

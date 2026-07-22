@@ -14,15 +14,16 @@
 #include "packet.h"   // write_ssh_sessiontring
 
 int exchange_banners(ssh_session *s) {
-    // Create buffer to store the stream response
-    char rcv_banner[64];
-    ssize_t n =
-        read_stream_into_buffer(s->fd, (unsigned char *)rcv_banner, sizeof(rcv_banner),
-                                "Received banner"); // Read the stream in the FD, write it to buf
+
+    // Read banner from stream
+    unsigned char rcv_banner[64];
+
+    ssize_t n = read(s->fd, rcv_banner, 64);
     if (n <= 0) {
-        return n;
+        return 1;
     }
-    ssize_t clean_banner_len = line_len(rcv_banner, (size_t)n);
+
+    ssize_t clean_banner_len = line_len((char *)rcv_banner, n);
     memcpy(s->srv_banner.data, rcv_banner, clean_banner_len);
     s->srv_banner.len = clean_banner_len;
 
@@ -41,52 +42,27 @@ static int read_recv_kexinit(ssh_session *s) {
 
     // ** First we get the first 4 bytes, that indicate the len of the rest of the data
     // big endian
+    /*
+    #ifdef DEBUG
+        unsigned char *bytes = (unsigned char *)&recv_pkt_len;
+        printf("%02X %02X %02X %02X\n", bytes[0], bytes[1], ((unsigned char *)&recv_pkt_len)[2],
+               bytes[3]);
+        unsigned char *fixed_bytes = (unsigned char *)&fixed_pckt_buf;
+        printf("%02X %02X %02X %02X\n", ((unsigned char *)&fixed_pckt_buf)[0], *(fixed_bytes + 1),
+               ((unsigned char *)&fixed_pckt_buf)[2], ((unsigned char *)&fixed_pckt_buf)[3]);
+        printf("%u\n", fixed_pckt_buf);
+    #endif */
 
-    uint32_t recv_pkt_len;
-    ssize_t n = read_stream_into_buffer(
-        s->fd, (unsigned char *)&recv_pkt_len, sizeof(recv_pkt_len),
-        "Received kexinit pkt len"); // Read the stream in the FD, write it to buf
-    if (n < 4) {
-        return 1;
-    }
-
-#ifdef DEBUG
-    unsigned char *bytes = (unsigned char *)&recv_pkt_len;
-    printf("%02X %02X %02X %02X\n", bytes[0], bytes[1], ((unsigned char *)&recv_pkt_len)[2],
-           bytes[3]);
-#endif
-
-    // little endian fixed
-    // Now we have te first 4 bytes, that indicates an 32 bit integer of the remaining data len
-    // uint32_t already converts bytes to int
-    uint32_t fixed_pckt_buf = ntohl(recv_pkt_len);
-#ifdef DEBUG
-    unsigned char *fixed_bytes = (unsigned char *)&fixed_pckt_buf;
-    printf("%02X %02X %02X %02X\n", ((unsigned char *)&fixed_pckt_buf)[0], *(fixed_bytes + 1),
-           ((unsigned char *)&fixed_pckt_buf)[2], ((unsigned char *)&fixed_pckt_buf)[3]);
-    printf("%u\n", fixed_pckt_buf);
-#endif
-
-    // **Read what is remaining from KEXINIT
-    uint32_t nn = 0;
-    // Read the network stream into pkt_body
+    // Read KEXINIT from stream
     unsigned char pkt_body[2048];
-
-    // ASK
-    while (nn < fixed_pckt_buf) {
-        nn = read(s->fd, pkt_body + nn, fixed_pckt_buf - nn);
-        if (nn <= 0) {
-            perror("KEXINIT READ");
-            return 1;
-        }
-    }
+    ssize_t n = read_next_pkt(pkt_body, 2048, s);
 
     // Start c at first name list position.
     // Read each name list.
     uint32_t c = 18;
     const int NAME_LISTS_QTY = 10;
     for (int i = 0; i < NAME_LISTS_QTY; i++) {
-        int exit = parse_name_list(pkt_body, &c, nn);
+        int exit = parse_name_list(pkt_body, &c, n);
         if (exit > 0) {
             return 1;
         }
@@ -262,25 +238,25 @@ static unsigned char *build_kex_ecdh_init(unsigned char *client_public, uint32_t
     return kex_ecdh_buf;
 }
 
-static int read_kex_ecdh_reply(unsigned char *kex_ecdh_buffer, ssize_t n, ssh_session *s) {
-    uint32_t prop_pkt_len = 0;
+static int read_kex_ecdh_reply(ssh_session *s) {
+
+    // Read kex_ecdh packet from stream
+    unsigned char kex_ecdh_packet[4096];
+    ssize_t n = read_next_pkt(kex_ecdh_packet, 4096, s);
+
     uint8_t prop_padding_len = 0;
     uint8_t prop_MESSAGE_TYPE = 0;
     uint32_t c = 0;
 
-    memcpy(&prop_pkt_len, kex_ecdh_buffer + c, sizeof(prop_pkt_len));
-    prop_pkt_len = ntohl(prop_pkt_len);
-    c += sizeof(prop_pkt_len);
-
-    memcpy(&prop_padding_len, kex_ecdh_buffer + c, sizeof(prop_padding_len));
+    memcpy(&prop_padding_len, kex_ecdh_packet + c, sizeof(prop_padding_len));
     c += sizeof(prop_padding_len);
 
-    memcpy(&prop_MESSAGE_TYPE, kex_ecdh_buffer + c, sizeof(prop_MESSAGE_TYPE));
+    memcpy(&prop_MESSAGE_TYPE, kex_ecdh_packet + c, sizeof(prop_MESSAGE_TYPE));
     c += sizeof(prop_MESSAGE_TYPE);
 
     // host_key: [len][host_key]
     uint32_t prop_host_key_len = 0;
-    memcpy(&prop_host_key_len, kex_ecdh_buffer + c, sizeof(prop_host_key_len));
+    memcpy(&prop_host_key_len, kex_ecdh_packet + c, sizeof(prop_host_key_len));
     prop_host_key_len = ntohl(prop_host_key_len);
     c += sizeof(prop_host_key_len);
 
@@ -295,12 +271,12 @@ static int read_kex_ecdh_reply(unsigned char *kex_ecdh_buffer, ssize_t n, ssh_se
 
     s->host_key.len = prop_host_key_len;
 
-    memcpy(s->host_key.data, kex_ecdh_buffer + c, prop_host_key_len);
+    memcpy(s->host_key.data, kex_ecdh_packet + c, prop_host_key_len);
     c += prop_host_key_len;
 
     // server_public_key: [len][server_public_key]
     uint32_t prop_srv_public_key_len = 0;
-    memcpy(&prop_srv_public_key_len, kex_ecdh_buffer + c, sizeof(prop_srv_public_key_len));
+    memcpy(&prop_srv_public_key_len, kex_ecdh_packet + c, sizeof(prop_srv_public_key_len));
     prop_srv_public_key_len = ntohl(prop_srv_public_key_len);
     c += sizeof(prop_srv_public_key_len);
 
@@ -309,13 +285,13 @@ static int read_kex_ecdh_reply(unsigned char *kex_ecdh_buffer, ssize_t n, ssh_se
         return 1;
     }
 
-    memcpy(s->server_public, kex_ecdh_buffer + c, prop_srv_public_key_len);
+    memcpy(s->server_public, kex_ecdh_packet + c, prop_srv_public_key_len);
     c += prop_srv_public_key_len;
     // printf("current offset: %u\n",c);
 
     // signature: [len][signature]
     uint32_t prop_signature_len = 0;
-    memcpy(&prop_signature_len, kex_ecdh_buffer + c, sizeof(prop_signature_len));
+    memcpy(&prop_signature_len, kex_ecdh_packet + c, sizeof(prop_signature_len));
     prop_signature_len = ntohl(prop_signature_len);
     c += sizeof(prop_signature_len);
 
@@ -324,7 +300,7 @@ static int read_kex_ecdh_reply(unsigned char *kex_ecdh_buffer, ssize_t n, ssh_se
         return 1;
     }
     s->signature.len = prop_signature_len;
-    memcpy(s->signature.data, kex_ecdh_buffer + c, prop_signature_len);
+    memcpy(s->signature.data, kex_ecdh_packet + c, prop_signature_len);
 
     return 0;
 }
@@ -367,13 +343,9 @@ int exchange_kex_ecdh(ssh_session *s) {
     free(kex_ecdh_init_buffer);
 
     // Read kex_ecdh reply
-    unsigned char kex_ecdh_reply[4096];
-    ssize_t n = read_stream_into_buffer(s->fd, kex_ecdh_reply, sizeof(kex_ecdh_reply), NULL);
-    printf("ecdh reply read: %zd bytes\n", n);
-    read_kex_ecdh_reply(kex_ecdh_reply, n, s);
-    if (n <= 0) {
-        return 1;
-    }
+
+    read_kex_ecdh_reply(s);
+
     // Print what we saved in struct from reply
     // print_hex(s.server_public, sizeof(s.server_public));
 
@@ -410,15 +382,6 @@ int build_new_keys_packet(ssh_session *s) {
     // Final padding bytes
     write_random_bytes(buf, pad_len, &c);
     write(s->fd, buf, total_pkt_size);
-
-    uint32_t resp_len;
-    ssize_t n = read_stream_into_buffer(s->fd, (unsigned char *)&resp_len, sizeof(uint32_t), NULL);
-    printf("read returned: %zd\n", n);
-    if (n > 0) {
-        printf("resp_len (raw bytes): ");
-        print_hex((unsigned char *)&resp_len, 4);
-        printf("resp_len (ntohl): %u\n", ntohl(resp_len));
-    }
     free(buf);
     return 0;
 }

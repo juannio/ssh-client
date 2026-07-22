@@ -40,24 +40,13 @@ int connect_to_socket(ssh_session *session) {
     return 0;
 }
 
-ssize_t read_stream_into_buffer(int fd, unsigned char *dest_buffer, size_t dest_buffer_size,
-                                const char *origin_info) {
-    ssize_t n = 0;
-    n = read(fd, dest_buffer, dest_buffer_size);
-    if (n <= 0) {
-        perror(origin_info);
+ssize_t read_n_bytes(int fd, unsigned char *buf, uint32_t n) {
+    ssize_t total_read = 0;
+    while (total_read < n) {
+        ssize_t r = read(fd, buf + total_read, n - total_read);
+        if (r <= 0)
+            return -1;
+        total_read += r;
     }
-
-    // Most likely reading a uint32_t, big endianess
-    if (origin_info != NULL) {
-        if (dest_buffer_size == sizeof(uint32_t)) {
-            uint32_t value;
-            memcpy(&value, dest_buffer, dest_buffer_size);
-            value = ntohl(value);
-            printf("%s: %u\n", origin_info, value);
-        } else {
-            printf("%s: %s\n", origin_info, dest_buffer);
-        }
-    }
-    return n;
+    return total_read;
 }

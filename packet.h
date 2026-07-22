@@ -1,11 +1,13 @@
 
 #ifndef PACKET_H
 #define PACKET_H
+#include "ssh_session.h"
 #include <stddef.h>    // size_t
 #include <stdint.h>    // uint32_t
 #include <sys/types.h> // ssize_t
 
-int parse_name_list(unsigned char *packet_body, uint32_t *c, uint32_t total_read);
+ssize_t read_next_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session *s);
+int parse_name_list(unsigned char *packet_body, uint32_t *c, ssize_t total_read);
 void calculate_pckt_pad(const uint32_t sub_total_len, uint8_t *padding);
 void write_random_bytes(unsigned char *buf, uint8_t qty, uint32_t *c);
 uint32_t get_name_list_total_len(const char *algo);
