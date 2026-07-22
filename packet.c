@@ -5,7 +5,8 @@
 #include "net.h"       // my_strlen, line_len
 #include <arpa/inet.h> // htonl, ntohl
 #include <stdio.h>     // printf, fprintf
-#include <string.h>    // memcpy
+#include <stdlib.h>
+#include <string.h> // memcpy
 #include <unistd.h>
 
 ssize_t read_next_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session *s) {
@@ -21,7 +22,7 @@ ssize_t read_next_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session *s
     uint32_t pkt_len;
     if (read_n_bytes(s->fd, (unsigned char *)&pkt_len, 4) <= 0)
         return -1;
-    pkt_len = htonl(pkt_len);
+    pkt_len = ntohl(pkt_len);
 
     if (pkt_len > MAX_PKT_SIZE)
         return -1;
@@ -84,6 +85,45 @@ void write_ssh_string(unsigned char *dest, unsigned char *src, uint32_t src_leng
 
     memcpy(dest + *c, src, src_length);
     *c += src_length;
+}
+
+// Working
+void build_kex_packet(unsigned char *payload, uint32_t payload_len, unsigned char **packet,
+                      uint32_t *packet_size) {
+
+    // Calculate Body: Padding length + Payload + Padding
+    uint32_t total_packet_len = 0;
+    uint32_t body_len = 0;
+    uint8_t pad_len;
+
+    body_len += sizeof(pad_len);
+    body_len += payload_len;
+
+    calculate_pckt_pad(body_len, &pad_len);
+    body_len += pad_len;
+    total_packet_len = body_len + sizeof(uint32_t);
+
+    *packet_size = total_packet_len;
+
+    // Build packet
+    *packet = malloc(total_packet_len);
+    uint32_t c = 0;
+
+    // packet len
+    body_len = htonl(body_len);
+    memcpy(*packet + c, &body_len, sizeof(body_len));
+    c += sizeof(body_len);
+
+    // padding len
+    memcpy(*packet + c, &pad_len, sizeof(pad_len));
+    c += sizeof(pad_len);
+
+    // body
+    memcpy(*packet + c, payload, payload_len);
+    c += payload_len;
+
+    // padding fill
+    write_random_bytes(*packet, pad_len, &c);
 }
 
 void write_mpint(unsigned char *dest, unsigned char *num, uint32_t len, uint32_t *c) {

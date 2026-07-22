@@ -51,15 +51,6 @@ int main(void) {
         fprintf(stderr, "scalarmult fauled\n");
         return 1;
     }
-    /*     printf("server_public:  ");
-        print_hex(s.server_public, 32);
-        printf("shared_secret:  ");
-        print_hex(s.shared_secret, 32);
-
-        printf("%u\n", s.srv_kexinit.len);
-        print_hex(s.srv_kexinit.payload, s.srv_kexinit.len); */
-    printf("%u\n", s.srv_banner.len);
-    printf("%u\n", s.client_banner.len);
 
     // Buffer -> create string, put string into buffer
 
@@ -80,6 +71,9 @@ int main(void) {
 
     // NEWKEYS
     build_new_keys_packet(&s);
+
+    // Service request
+    build_service_request_payload();
 
     close(s.fd);
     return 0;

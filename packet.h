@@ -12,5 +12,7 @@ void calculate_pckt_pad(const uint32_t sub_total_len, uint8_t *padding);
 void write_random_bytes(unsigned char *buf, uint8_t qty, uint32_t *c);
 uint32_t get_name_list_total_len(const char *algo);
 void write_ssh_string(unsigned char *dest, unsigned char *src, uint32_t src_length, uint32_t *c);
+void build_kex_packet(unsigned char *payload, uint32_t payload_len, unsigned char **packet,
+                      uint32_t *packet_size);
 void write_mpint(unsigned char *dest, unsigned char *num, uint32_t len, uint32_t *c);
 #endif

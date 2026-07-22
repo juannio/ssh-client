@@ -70,7 +70,6 @@ int compute_exchange_hash(ssh_session *session) {
     crypto_hash_sha256(session->exchange_hash, hash_input, c);
     // Save H into session id
     memcpy(session->session_id, session->exchange_hash, sizeof(session->exchange_hash));
-    print_hex(session->exchange_hash, sizeof(session->exchange_hash));
 
     return 0;
 }
@@ -98,9 +97,28 @@ int derive_keys(ssh_session *session) {
     derive_key(session, 'C', session->enc_key_c2s, sizeof(session->enc_key_c2s));
     derive_key(session, 'D', session->enc_key_s2c, sizeof(session->enc_key_s2c));
 
-    print_hex(session->enc_key_c2s, sizeof(session->enc_key_c2s));
-    print_hex(session->enc_key_s2c, sizeof(session->enc_key_s2c));
-    print_hex(session->iv_c2s, sizeof(session->iv_c2s));
-    print_hex(session->iv_s2c, sizeof(session->iv_s2c));
     return 0;
+}
+
+void build_service_request_payload() {
+    // Payload
+    unsigned char payload[256];
+    uint32_t c = 0;
+    uint8_t type = 5;
+
+    payload[c] = type;
+    c += sizeof(type);
+
+    write_ssh_string(payload, (unsigned char *)"ssh-userauth", 12, &c);
+
+    // Body
+    uint32_t pkt_len = 0;
+    uint8_t pad_len = 0;
+
+    pkt_len += sizeof(pad_len);
+    pkt_len += c;
+
+    calculate_pckt_pad(pkt_len, &pad_len);
+    printf("%u\n", pkt_len);
+    printf("%u\n", pad_len);
 }

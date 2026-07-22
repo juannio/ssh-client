@@ -83,7 +83,7 @@ static int read_recv_kexinit(ssh_session *s) {
     return 0;
 }
 
-static unsigned char *build_send_kexinit_pkt(uint32_t *buffer_size, ssh_session *s) {
+void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh_session *s) {
 
     // ***KEXINIT props:
     // pkt_len                                (4 bytes)
@@ -95,8 +95,6 @@ static unsigned char *build_send_kexinit_pkt(uint32_t *buffer_size, ssh_session 
     // reserved                                     (4 bytes)
     // padding
 
-    uint32_t prop_pkt_len = 0;
-    uint8_t prop_padding_len;
     const uint8_t PROP_MESSAGE_TYPE = 20;
     const char *PROP_COOKIES = "abcdefghijklmnop";
 
@@ -114,128 +112,70 @@ static unsigned char *build_send_kexinit_pkt(uint32_t *buffer_size, ssh_session 
     };
 
     // Get pkt len
-    prop_pkt_len += sizeof(prop_padding_len);
-    prop_pkt_len += sizeof(PROP_MESSAGE_TYPE);
-    prop_pkt_len += my_strlen(PROP_COOKIES);
-    prop_pkt_len += 5; // BYTES from first_kex_pkt_follows and reserver
+    uint32_t payload_len = +sizeof(PROP_MESSAGE_TYPE) + my_strlen(PROP_COOKIES);
     const int NAME_LISTS_QTY = 10;
     for (int i = 0; i < NAME_LISTS_QTY; i++) {
-        prop_pkt_len += get_name_list_total_len(prop_name_lists[i]);
+        payload_len += get_name_list_total_len(prop_name_lists[i]);
     }
+    payload_len += 5; // BYTES from first_kex_pkt_follows and reserver
 
-    // Calculate real padding bytes at the end of the pkt
-    calculate_pckt_pad(prop_pkt_len, &prop_padding_len);
-    prop_pkt_len += prop_padding_len;
-
-    // At this point, we have the complete KEXINIT body len
-    uint32_t kexinit_buffer_size = prop_pkt_len + sizeof(prop_pkt_len);
-    unsigned char *kexinit_buffer = malloc(kexinit_buffer_size);
-    if (kexinit_buffer == NULL) {
-        perror("Error: local kexinit buffer allocation");
-        return NULL;
-    }
-
-    //****** BUILD KEXINIT *******
+    unsigned char payload[payload_len];
     uint32_t c = 0;
-
-    // pkt len (4 bytes)
-    prop_pkt_len = htonl(prop_pkt_len);
-    memcpy(kexinit_buffer + c, &prop_pkt_len, sizeof(prop_pkt_len));
-    c += sizeof(prop_pkt_len);
-
-    // Padding (1 byte)
-    memcpy(kexinit_buffer + c, &prop_padding_len, sizeof(prop_padding_len));
-    c += sizeof(prop_padding_len);
 
     // message_type (1 byte). Here starts the payload
     uint32_t payload_init_offset = c;
-    memcpy(kexinit_buffer + c, &PROP_MESSAGE_TYPE, sizeof(PROP_MESSAGE_TYPE));
+    memcpy(payload + c, &PROP_MESSAGE_TYPE, sizeof(PROP_MESSAGE_TYPE));
     c += sizeof(PROP_MESSAGE_TYPE);
 
     // cookies (16 bytes)
-    memcpy(kexinit_buffer + c, PROP_COOKIES, my_strlen(PROP_COOKIES));
+    memcpy(payload + c, PROP_COOKIES, my_strlen(PROP_COOKIES));
     c += my_strlen(PROP_COOKIES);
 
     // Name lists. [-----4 bytes- len -----][---Name list content---]
     for (int i = 0; i < NAME_LISTS_QTY; i++) {
         uint32_t name_list_len = (uint32_t)my_strlen(prop_name_lists[i]);
         uint32_t big_endian_nl_len = htonl(name_list_len);
-        memcpy(kexinit_buffer + c, &big_endian_nl_len, sizeof(uint32_t));
+        memcpy(payload + c, &big_endian_nl_len, sizeof(uint32_t));
         c += sizeof(uint32_t);
-        memcpy(kexinit_buffer + c, prop_name_lists[i], name_list_len);
+        memcpy(payload + c, prop_name_lists[i], name_list_len);
         c += name_list_len;
     }
 
     // first_kex_pkt_follows (1 byte) + reserved (4 bytes)
     uint8_t prop_first_kex_pkt_follows = 0;
     uint32_t prop_reserved = 0;
-    memcpy(kexinit_buffer + c, &prop_first_kex_pkt_follows, sizeof(prop_first_kex_pkt_follows));
+    memcpy(payload + c, &prop_first_kex_pkt_follows, sizeof(prop_first_kex_pkt_follows));
     c += sizeof(prop_first_kex_pkt_follows);
-    memcpy(kexinit_buffer + c, &prop_reserved, sizeof(prop_reserved));
+    memcpy(payload + c, &prop_reserved, sizeof(prop_reserved));
     c += sizeof(prop_reserved);
-    // Here ends the payload
     uint32_t payload_end_offset = c;
 
-    // Final padding bytes
-    write_random_bytes(kexinit_buffer, prop_padding_len, &c);
-
     // Write payload to ssh_session to save it
-    uint32_t payload_size = payload_end_offset - payload_init_offset;
-    memcpy(s->client_kexinit.payload, kexinit_buffer + payload_init_offset, payload_size);
-    s->client_kexinit.len = payload_size;
+    uint32_t data_size = payload_end_offset - payload_init_offset;
+    memcpy(s->client_kexinit.payload, payload + payload_init_offset, data_size);
+    s->client_kexinit.len = data_size;
 
-    // return buffer
-    *buffer_size = kexinit_buffer_size;
-    return kexinit_buffer;
+    // Wrap packet around payload
+    build_kex_packet(payload, payload_len, packet, packet_size);
 }
 
-static unsigned char *build_kex_ecdh_init(unsigned char *client_public, uint32_t *buffer_size) {
-    // printf("ADDR RECV: %p\n", client_public);
-    //  Calculate kex_ecdh size
-    uint32_t kex_ecdh_total_len = 0;
-    uint32_t prop_pkt_len = 0;
-    uint8_t prop_padding_len;
+static void build_kex_ecdh_init(unsigned char *client_public, unsigned char **packet,
+                                uint32_t *packet_size) {
+
+    // Build payload
     const uint8_t prop_MESSAGE_TYPE = 30;
     uint32_t prop_key_len = crypto_scalarmult_curve25519_BYTES;
 
-    prop_pkt_len +=
-        sizeof(prop_padding_len) + sizeof(prop_MESSAGE_TYPE) + sizeof(prop_key_len) + prop_key_len;
-
-    calculate_pckt_pad(prop_pkt_len, &prop_padding_len);
-    prop_pkt_len += prop_padding_len;
-    kex_ecdh_total_len = prop_pkt_len + sizeof(prop_pkt_len);
-
-    // Build kex_ecdh
-    uint32_t kex_ecdh_buf_size = kex_ecdh_total_len;
-    unsigned char *kex_ecdh_buf = malloc(kex_ecdh_buf_size);
-    if (kex_ecdh_buf == NULL) {
-        perror("Error: kex_ecdh buffer allocation");
-        return NULL;
-    }
+    uint32_t payload_len = sizeof(prop_MESSAGE_TYPE) + sizeof(prop_key_len) + prop_key_len;
+    unsigned char payload[payload_len];
     uint32_t c = 0;
 
-    prop_pkt_len = htonl(prop_pkt_len);
-    memcpy(kex_ecdh_buf + c, &prop_pkt_len, sizeof(prop_pkt_len));
-    c += sizeof(prop_pkt_len);
-
-    memcpy(kex_ecdh_buf + c, &prop_padding_len, sizeof(prop_padding_len));
-    c += sizeof(prop_padding_len);
-
-    memcpy(kex_ecdh_buf + c, &prop_MESSAGE_TYPE, sizeof(prop_MESSAGE_TYPE));
+    payload[c] = prop_MESSAGE_TYPE;
     c += sizeof(prop_MESSAGE_TYPE);
+    write_ssh_string(payload, client_public, prop_key_len, &c);
 
-    prop_key_len = htonl(prop_key_len);
-    memcpy(kex_ecdh_buf + c, &prop_key_len, sizeof(prop_key_len));
-    c += sizeof(prop_key_len);
-
-    memcpy(kex_ecdh_buf + c, client_public, crypto_scalarmult_curve25519_BYTES);
-    c += crypto_scalarmult_curve25519_BYTES;
-
-    // Final padding bytes
-    write_random_bytes(kex_ecdh_buf, prop_padding_len, &c);
-
-    *buffer_size = kex_ecdh_buf_size;
-    return kex_ecdh_buf;
+    // Wrap packet around payload
+    build_kex_packet(payload, payload_len, packet, packet_size);
 }
 
 static int read_kex_ecdh_reply(ssh_session *s) {
@@ -287,7 +227,6 @@ static int read_kex_ecdh_reply(ssh_session *s) {
 
     memcpy(s->server_public, kex_ecdh_packet + c, prop_srv_public_key_len);
     c += prop_srv_public_key_len;
-    // printf("current offset: %u\n",c);
 
     // signature: [len][signature]
     uint32_t prop_signature_len = 0;
@@ -311,15 +250,18 @@ int exchange_kexinit(ssh_session *s) {
     if (n > 0) {
         return n;
     }
+
     // Build KEXINIT, same format
-    uint32_t send_kexinit_buffer_size;
-    unsigned char *send_kexinit_buffer = build_send_kexinit_pkt(&send_kexinit_buffer_size, s);
-    if (send_kexinit_buffer == NULL) {
+    uint32_t packet_size;
+    unsigned char *packet = NULL;
+    build_kexinit_pkt(&packet, &packet_size, s);
+    if (packet == NULL) {
         return 1;
     }
+
     // Write KEXINIT to socket
-    write(s->fd, send_kexinit_buffer, send_kexinit_buffer_size);
-    free(send_kexinit_buffer);
+    write(s->fd, packet, packet_size);
+    free(packet);
     return 0;
 }
 
@@ -328,26 +270,18 @@ int exchange_kex_ecdh(ssh_session *s) {
     generate_keypair(s->client_public, s->client_private);
 
     // Build and send kex_ecdh_init
-    uint32_t kex_ecdh_init_buffer_size;
-    // printf("ADDR SEND: %p\n", s.client_public);
-    unsigned char *kex_ecdh_init_buffer =
-        build_kex_ecdh_init(s->client_public, &kex_ecdh_init_buffer_size);
-    if (kex_ecdh_init_buffer == NULL) {
+    uint32_t packet_size;
+    unsigned char *packet = NULL;
+    build_kex_ecdh_init(s->client_public, &packet, &packet_size);
+    if (packet == NULL) {
         return 1;
     }
 
-    // Print built kex_ecdh_init
-    // print_hex(kex_ecdh_init_buffer, kex_ecdh_init_buffer_size);
-
-    write(s->fd, kex_ecdh_init_buffer, kex_ecdh_init_buffer_size);
-    free(kex_ecdh_init_buffer);
+    write(s->fd, packet, packet_size);
+    free(packet);
 
     // Read kex_ecdh reply
-
     read_kex_ecdh_reply(s);
-
-    // Print what we saved in struct from reply
-    // print_hex(s.server_public, sizeof(s.server_public));
 
     return 0;
 }
@@ -363,7 +297,7 @@ int build_new_keys_packet(ssh_session *s) {
     calculate_pckt_pad(sub_pkt_total_len, &pad_len);
 
     pkt_len = sub_pkt_total_len + pad_len;
-    printf("total: %u\n", pkt_len);
+    // printf("total: %u\n", pkt_len);
 
     total_pkt_size = pkt_len + sizeof(total_pkt_size);
     unsigned char *buf = malloc(total_pkt_size);
