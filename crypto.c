@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <sodium.h> // crypto_*, randombytes_buf
 #include <string.h> // memcpy
+#include <unistd.h>
 
 static int unpack_ed25519_blob(const ssh_string *blob, const unsigned char **out,
                                uint32_t *out_len) {
@@ -100,7 +101,7 @@ int derive_keys(ssh_session *session) {
     return 0;
 }
 
-void build_service_request_payload() {
+int service_request(ssh_session *s) {
     // Payload
     unsigned char payload[256];
     uint32_t c = 0;
@@ -111,14 +112,15 @@ void build_service_request_payload() {
 
     write_ssh_string(payload, (unsigned char *)"ssh-userauth", 12, &c);
 
-    // Body
-    uint32_t pkt_len = 0;
-    uint8_t pad_len = 0;
+    // Build body and packet
+    uint32_t packet_size;
+    unsigned char *packet = NULL;
+    build_cipher_pkt(payload, c, &packet, &packet_size, s);
+    if (packet == NULL) {
+        return 1;
+    }
+    write(s->fd, packet, packet_size);
+    free(packet);
 
-    pkt_len += sizeof(pad_len);
-    pkt_len += c;
-
-    calculate_pckt_pad(pkt_len, &pad_len);
-    printf("%u\n", pkt_len);
-    printf("%u\n", pad_len);
+    return 0;
 }

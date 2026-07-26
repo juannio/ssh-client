@@ -55,7 +55,7 @@ static int read_recv_kexinit(ssh_session *s) {
 
     // Read KEXINIT from stream
     unsigned char pkt_body[2048];
-    ssize_t n = read_next_pkt(pkt_body, 2048, s);
+    ssize_t n = read_plain_pkt(pkt_body, 2048, s);
 
     // Start c at first name list position.
     // Read each name list.
@@ -156,7 +156,7 @@ void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh_sessio
     s->client_kexinit.len = data_size;
 
     // Wrap packet around payload
-    build_kex_packet(payload, payload_len, packet, packet_size);
+    build_plain_pkt(payload, payload_len, packet, packet_size);
 }
 
 static void build_kex_ecdh_init(unsigned char *client_public, unsigned char **packet,
@@ -175,14 +175,14 @@ static void build_kex_ecdh_init(unsigned char *client_public, unsigned char **pa
     write_ssh_string(payload, client_public, prop_key_len, &c);
 
     // Wrap packet around payload
-    build_kex_packet(payload, payload_len, packet, packet_size);
+    build_plain_pkt(payload, payload_len, packet, packet_size);
 }
 
 static int read_kex_ecdh_reply(ssh_session *s) {
 
     // Read kex_ecdh packet from stream
     unsigned char kex_ecdh_packet[4096];
-    ssize_t n = read_next_pkt(kex_ecdh_packet, 4096, s);
+    ssize_t n = read_plain_pkt(kex_ecdh_packet, 4096, s);
 
     uint8_t prop_padding_len = 0;
     uint8_t prop_MESSAGE_TYPE = 0;
@@ -286,36 +286,33 @@ int exchange_kex_ecdh(ssh_session *s) {
     return 0;
 }
 
-int build_new_keys_packet(ssh_session *s) {
+static int build_new_keys_packet(ssh_session *s) {
 
-    // Buld pkt
-    uint32_t total_pkt_size;
-    uint32_t pkt_len;
-    uint8_t t = 21;                                           // payload
-    uint8_t pad_len;                                          // N bytes
-    uint32_t sub_pkt_total_len = sizeof(pad_len) + sizeof(t); // Calculate those N bytes
-    calculate_pckt_pad(sub_pkt_total_len, &pad_len);
+    // Payload
+    const uint8_t t = 21;
 
-    pkt_len = sub_pkt_total_len + pad_len;
-    // printf("total: %u\n", pkt_len);
+    // Wrap packet around payload
+    uint32_t packet_size;
+    unsigned char *packet = NULL;
+    build_plain_pkt((unsigned char *)&t, sizeof(t), &packet, &packet_size);
+    if (packet == NULL) {
+        return 1;
+    }
+    write(s->fd, packet, packet_size);
+    free(packet);
+    return 0;
+}
 
-    total_pkt_size = pkt_len + sizeof(total_pkt_size);
-    unsigned char *buf = malloc(total_pkt_size);
-    uint32_t c = 0;
+int exchange_new_keys(ssh_session *s) {
 
-    uint32_t pkt_len_htonl = htonl(pkt_len);
-    memcpy(buf + c, &pkt_len_htonl, sizeof(pkt_len_htonl));
-    c += sizeof(pkt_len_htonl);
+    // Send new keys
+    build_new_keys_packet(s);
 
-    memcpy(buf + c, &pad_len, sizeof(pad_len));
-    c += sizeof(pad_len);
-
-    memcpy(buf + c, &t, sizeof(t));
-    c += sizeof(t);
-
-    // Final padding bytes
-    write_random_bytes(buf, pad_len, &c);
-    write(s->fd, buf, total_pkt_size);
-    free(buf);
+    // Read new keys
+    unsigned char packet[512];
+    ssize_t n = read_plain_pkt(packet, 512, s);
+    if (n <= 0) {
+        return 1;
+    }
     return 0;
 }

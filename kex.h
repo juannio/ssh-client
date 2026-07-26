@@ -6,6 +6,6 @@
 int exchange_banners(ssh_session *s);
 int exchange_kexinit(ssh_session *s);
 int exchange_kex_ecdh(ssh_session *s);
-int build_new_keys_packet(ssh_session *s);
+int exchange_new_keys(ssh_session *s);
 
 #endif

@@ -22,12 +22,11 @@ the key exchange and server authentication through the SSH protocol:
 - Verifies the server's ed25519 signature over H, proving the server owns the private key
   of its host key. This works consistently against a real OpenSSH server.
 - Derives the session keys (AES-256-GCM keys and IVs) from K and H.
-- Sends its NEWKEYS message.
-
-In short, it reaches the point right before encryption is turned on.
+- Exchanges NEWKEYS message.
+- Sends to server encrypted **service request** and deciphers **service accept** response.
 
 ## Not yet
-No traffic encryption, no authentication, no remote commands, no known_hosts
+No authentication, no remote commands, no known_hosts
 check. It reaches the handshake up to key derivation. Learning project — not
 for real use.
 

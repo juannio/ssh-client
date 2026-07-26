@@ -13,6 +13,7 @@
 #include "kex.h"
 #include "mystring.h"
 #include "net.h"
+#include "packet.h"
 #include "ssh_session.h"
 
 int main(void) {
@@ -70,11 +71,16 @@ int main(void) {
     }
 
     // NEWKEYS
-    build_new_keys_packet(&s);
+    int new_keys_res = exchange_new_keys(&s);
+    if (new_keys_res > 0) {
+        return new_keys_res;
+    }
 
     // Service request
-    build_service_request_payload();
+    service_request(&s);
 
+    unsigned char asd[512];
+    ssize_t rf = read_cipher_pkt(asd, 512, &s);
     close(s.fd);
     return 0;
 }
