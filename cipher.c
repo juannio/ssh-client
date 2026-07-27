@@ -9,6 +9,14 @@
 #include <string.h> // memcpy
 #define CIPHER_PKT_PAD_BLOCK 16
 
+void increment_nonce(unsigned char *iv) {
+    // printf("memory rcv: %p\n", iv[7]);
+    for (int i = 7; i >= 0; i--) {
+        if (++iv[i] != 0)
+            break;
+    }
+}
+
 ssize_t read_cipher_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session *s) {
 
     // Binary packet protocl RFC 4253
@@ -47,7 +55,11 @@ ssize_t read_cipher_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session 
         fprintf(stderr, "decrypt failed - tag invalid\n");
         return -1;
     }
-    print_hex(decrypted, decrypted_len);
+    // print_hex(s->iv_s2c, 12);
+    // printf("memory sent: %p\n", &(s->iv_s2c[4]));
+    increment_nonce(&(s->iv_s2c[4]));
+
+    // TODO: return decrypted message
     return pkt_len_ntohl;
 }
 
@@ -88,6 +100,7 @@ void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned cha
                                   (unsigned char *)&body_len_be, sizeof(body_len), NULL, s->iv_c2s,
                                   s->enc_key_c2s);
     free(body);
+    increment_nonce(&(s->iv_c2s[4]));
 
     //. PACKET
     *packet_size = sizeof(body_len) + ciphertext_len;
