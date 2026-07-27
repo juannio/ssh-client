@@ -13,6 +13,32 @@
 #include "net.h"      // write_ssh_sessiontring
 #include "packet.h"   // write_ssh_sessiontring
 
+static int parse_name_list(unsigned char *packet_body, uint32_t *c, ssize_t total_read) {
+    const int LEN_BYTES = 4;
+    // printf("Current name list offset: %u\n", *c);
+    unsigned char *name_list = &packet_body[*c];
+    uint32_t name_list_len;
+    memcpy(&name_list_len, name_list, LEN_BYTES);
+    name_list_len = ntohl(name_list_len);
+    if (*c + LEN_BYTES + name_list_len > total_read) {
+        perror("BAD PACKAGE");
+        return 1;
+    }
+#ifdef DEBUG
+    printf("name list len: %u\n", name_list_len + LEN_BYTES);
+    write(1, "**", 2);
+    write(1, name_list + LEN_BYTES, name_list_len);
+    write(1, "\n", 1);
+#endif
+    *c += name_list_len + LEN_BYTES;
+    return 0;
+}
+
+static uint32_t get_name_list_total_len(const char *algo) {
+    uint32_t name_list_len = (uint32_t)my_strlen(algo);
+    return name_list_len + sizeof(name_list_len);
+}
+
 int exchange_banners(ssh_session *s) {
 
     // Read banner from stream
@@ -83,7 +109,7 @@ static int read_recv_kexinit(ssh_session *s) {
     return 0;
 }
 
-void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh_session *s) {
+static void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh_session *s) {
 
     // ***KEXINIT props:
     // pkt_len                                (4 bytes)
@@ -244,6 +270,23 @@ static int read_kex_ecdh_reply(ssh_session *s) {
     return 0;
 }
 
+static int build_new_keys_packet(ssh_session *s) {
+
+    // Payload
+    const uint8_t t = 21;
+
+    // Wrap packet around payload
+    uint32_t packet_size;
+    unsigned char *packet = NULL;
+    build_plain_pkt((unsigned char *)&t, sizeof(t), &packet, &packet_size);
+    if (packet == NULL) {
+        return 1;
+    }
+    write(s->fd, packet, packet_size);
+    free(packet);
+    return 0;
+}
+
 int exchange_kexinit(ssh_session *s) {
     // Read KEXINIT
     int n = read_recv_kexinit(s);
@@ -283,23 +326,6 @@ int exchange_kex_ecdh(ssh_session *s) {
     // Read kex_ecdh reply
     read_kex_ecdh_reply(s);
 
-    return 0;
-}
-
-static int build_new_keys_packet(ssh_session *s) {
-
-    // Payload
-    const uint8_t t = 21;
-
-    // Wrap packet around payload
-    uint32_t packet_size;
-    unsigned char *packet = NULL;
-    build_plain_pkt((unsigned char *)&t, sizeof(t), &packet, &packet_size);
-    if (packet == NULL) {
-        return 1;
-    }
-    write(s->fd, packet, packet_size);
-    free(packet);
     return 0;
 }
 

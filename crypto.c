@@ -100,27 +100,3 @@ int derive_keys(ssh_session *session) {
 
     return 0;
 }
-
-int service_request(ssh_session *s) {
-    // Payload
-    unsigned char payload[256];
-    uint32_t c = 0;
-    uint8_t type = 5;
-
-    payload[c] = type;
-    c += sizeof(type);
-
-    write_ssh_string(payload, (unsigned char *)"ssh-userauth", 12, &c);
-
-    // Build body and packet
-    uint32_t packet_size;
-    unsigned char *packet = NULL;
-    build_cipher_pkt(payload, c, &packet, &packet_size, s);
-    if (packet == NULL) {
-        return 1;
-    }
-    write(s->fd, packet, packet_size);
-    free(packet);
-
-    return 0;
-}

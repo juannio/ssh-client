@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "auth.h"
 #include "crypto.h"
 #include "helpers.h"
 #include "kex.h"
@@ -76,11 +77,10 @@ int main(void) {
         return new_keys_res;
     }
 
+    //. BIDIRECTIONAL ENCRYPTED COMMUNICATION
     // Service request
     service_request(&s);
 
-    unsigned char asd[512];
-    ssize_t rf = read_cipher_pkt(asd, 512, &s);
     close(s.fd);
     return 0;
 }
