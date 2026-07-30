@@ -46,7 +46,7 @@ ssize_t read_cipher_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session 
         return -1;
 
     //. DECHIPER
-    unsigned char decrypted[512];
+    unsigned char decrypted[1024];
     unsigned long long decrypted_len;
 
     if (crypto_aead_aes256gcm_decrypt(decrypted, &decrypted_len, NULL, buf, pkt_len_ntohl + 16,

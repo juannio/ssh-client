@@ -78,8 +78,8 @@ static int build_usr_auth_req(ssh_session *s, uint32_t attempt) {
     // read resp
     unsigned char resp[512];
     ssize_t n = read_cipher_pkt(resp, 512, s);
-    printf("User auth attempt no.: %u\n", attempt);
-    print_hex(resp, n);
+    // printf("User auth attempt no.: %u\n", attempt);
+    // print_hex(resp, n);
     return 0;
 }
 

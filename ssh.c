@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "auth.h"
+#include "channel.h"
 #include "crypto.h"
 #include "helpers.h"
 #include "kex.h"
@@ -83,6 +84,9 @@ int main(void) {
 
     // Auth req
     user_auth_req(&s);
+
+    // Channel
+    channel_open(&s);
 
     close(s.fd);
     return 0;
