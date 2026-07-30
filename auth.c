@@ -41,7 +41,7 @@ static int read_service_accept(ssh_session *s) {
     return 0;
 }
 
-static int build_usr_auth_req(ssh_session *s) {
+static int build_usr_auth_req(ssh_session *s, uint32_t attempt) {
 
     // Payload
     /*
@@ -58,7 +58,16 @@ static int build_usr_auth_req(ssh_session *s) {
     c += sizeof(t);
     write_ssh_string(payload, (unsigned char *)"juannio", 7, &c);
     write_ssh_string(payload, (unsigned char *)"ssh-connection", 14, &c);
-    write_ssh_string(payload, (unsigned char *)"none", 4, &c);
+
+    if (attempt > 1) {
+        write_ssh_string(payload, (unsigned char *)"password", 8, &c);
+        payload[c] = 0x00;
+        c += 1;
+        // Gotta read psw from input
+        write_ssh_string(payload, (unsigned char *)"PASSWORD", 14, &c);
+    } else {
+        write_ssh_string(payload, (unsigned char *)"none", 4, &c);
+    }
 
     // Cipher and send
     uint32_t pkt_size;
@@ -69,6 +78,7 @@ static int build_usr_auth_req(ssh_session *s) {
     // read resp
     unsigned char resp[512];
     ssize_t n = read_cipher_pkt(resp, 512, s);
+    printf("User auth attempt no.: %u\n", attempt);
     print_hex(resp, n);
     return 0;
 }
@@ -85,6 +95,10 @@ int service_req(ssh_session *s) {
 }
 
 int user_auth_req(ssh_session *s) {
-    build_usr_auth_req(s);
+    // First attempt we send "none" and server
+    // returns USERAUTH_FAILURE with allowed method list,
+    // second attempt we send password
+    build_usr_auth_req(s, 1);
+    build_usr_auth_req(s, 2);
     return 0;
 }
