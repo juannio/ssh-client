@@ -60,7 +60,8 @@ ssize_t read_cipher_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session 
     increment_nonce(&(s->iv_s2c[4]));
 
     // TODO: return decrypted message
-    return pkt_len_ntohl;
+    memcpy(buf, decrypted, decrypted_len);
+    return decrypted_len;
 }
 
 void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned char **packet,

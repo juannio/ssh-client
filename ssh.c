@@ -79,7 +79,10 @@ int main(void) {
 
     //. BIDIRECTIONAL ENCRYPTED COMMUNICATION
     // Service request
-    service_request(&s);
+    service_req(&s);
+
+    // Auth req
+    user_auth_req(&s);
 
     close(s.fd);
     return 0;

@@ -4,6 +4,6 @@
 
 #include "ssh_session.h"
 
-int service_request(ssh_session *session);
-
+int service_req(ssh_session *session);
+int user_auth_req(ssh_session *s);
 #endif
