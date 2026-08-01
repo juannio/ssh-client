@@ -64,7 +64,7 @@ static int build_usr_auth_req(ssh_session *s, uint32_t attempt) {
         payload[c] = 0x00;
         c += 1;
         // Gotta read psw from input
-        write_ssh_string(payload, (unsigned char *)"PASSWORD", 14, &c);
+        write_ssh_string(payload, (unsigned char *)"789juaneduardo", 14, &c);
     } else {
         write_ssh_string(payload, (unsigned char *)"none", 4, &c);
     }

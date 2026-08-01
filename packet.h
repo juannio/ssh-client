@@ -17,4 +17,5 @@ void build_plain_pkt(unsigned char *payload, uint32_t payload_len, unsigned char
 void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned char **packet,
                       uint32_t *packet_size, ssh_session *s);
 void write_mpint(unsigned char *dest, unsigned char *num, uint32_t len, uint32_t *c);
+ssize_t read_message_type(unsigned char *pkt, uint32_t pkt_len, uint8_t msg_t, ssh_session *s);
 #endif

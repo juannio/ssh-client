@@ -38,6 +38,8 @@ typedef struct {
     unsigned char enc_key_s2c[32];
     unsigned char iv_c2s[12];
     unsigned char iv_s2c[12];
+
+    uint32_t srv_ch_id;
 } ssh_session;
 
 #endif

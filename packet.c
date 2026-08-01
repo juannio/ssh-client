@@ -126,3 +126,18 @@ void write_mpint(unsigned char *dest, unsigned char *num, uint32_t len, uint32_t
     memcpy(dest + *c, num, len);
     *c += len;
 }
+
+// Simple first version of the dispatcher loop. We look for a specific message type in
+// the stream sent by the server (we need to somehow save the 'discarded' packets tho).
+ssize_t read_message_type(unsigned char *pkt, uint32_t pkt_len, uint8_t msg_t, ssh_session *s) {
+    ssize_t n;
+    while ((uint8_t)pkt[1] != msg_t) {
+        n = read_cipher_pkt(pkt, pkt_len, s);
+        printf("Packet received: \n");
+        if ((uint8_t)pkt[1] == msg_t) {
+            printf("Message type %u received!: \n", msg_t);
+        }
+        print_hex(pkt, n);
+    }
+    return n;
+}
