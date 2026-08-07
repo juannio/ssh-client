@@ -7,6 +7,7 @@
 #include <arpa/inet.h>
 #include <sodium.h>
 #include <string.h> // memcpy
+#include <unistd.h> // read, write
 #define CIPHER_PKT_PAD_BLOCK 16
 
 void increment_nonce(unsigned char *iv) {
@@ -64,8 +65,8 @@ ssize_t read_cipher_pkt(unsigned char *buf, const uint32_t buf_len, ssh_session 
     return decrypted_len;
 }
 
-void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned char **packet,
-                      uint32_t *packet_size, ssh_session *s) {
+static void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned char **packet,
+                             uint32_t *packet_size, ssh_session *s) {
 
     //. CALCULATE BODY: Padding length + Payload + Padding
     uint32_t body_len = 0;
@@ -112,4 +113,16 @@ void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsigned cha
     packet_c += sizeof(body_len_be);
 
     memcpy(*packet + packet_c, ciphertext, ciphertext_len);
+}
+
+void send_cipher_packet(unsigned char *payload, uint32_t paylaod_len, ssh_session *s) {
+
+    // Build packet and cipher
+    unsigned char *pkt = NULL;
+    uint32_t pkt_size;
+    build_cipher_pkt(payload, paylaod_len, &pkt, &pkt_size, s);
+
+    // Send
+    write(s->fd, pkt, pkt_size);
+    free(pkt);
 }

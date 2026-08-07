@@ -5,6 +5,7 @@
 #include "helpers.h"
 #include "mystring.h"
 #include "packet.h"
+#include "ssh_message.h"
 #include <stdint.h> // uint32_t
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,23 +15,14 @@ static int send_service_req(ssh_session *s) {
     // Payload
     unsigned char payload[256];
     uint32_t c = 0;
-    uint8_t t = 5;
 
-    payload[c] = t;
-    c += sizeof(t);
+    payload[c] = SSH_MSG_SERVICE_REQUEST;
+    c += SSH_MSG_TYPE_SIZE;
 
     write_ssh_string(payload, (unsigned char *)"ssh-userauth", 12, &c);
 
     // Build body and packet
-    uint32_t packet_size;
-    unsigned char *packet = NULL;
-    build_cipher_pkt(payload, c, &packet, &packet_size, s);
-    if (packet == NULL) {
-        return 1;
-    }
-    write(s->fd, packet, packet_size);
-    free(packet);
-
+    send_cipher_packet(payload, c, s);
     return 0;
 }
 
@@ -53,9 +45,8 @@ static int build_usr_auth_req(ssh_session *s, uint32_t attempt) {
     unsigned char payload[256];
     uint32_t c = 0;
 
-    uint8_t t = 50;
-    payload[c] = t;
-    c += sizeof(t);
+    payload[c] = SSH_MSG_USERAUTH_REQUEST;
+    c += SSH_MSG_TYPE_SIZE;
     write_ssh_string(payload, (unsigned char *)"juannio", 7, &c);
     write_ssh_string(payload, (unsigned char *)"ssh-connection", 14, &c);
 
@@ -64,17 +55,14 @@ static int build_usr_auth_req(ssh_session *s, uint32_t attempt) {
         payload[c] = 0x00;
         c += 1;
         // Gotta read psw from input
-        write_ssh_string(payload, (unsigned char *)"789juaneduardo", 14, &c);
+        write_ssh_string(payload, (unsigned char *)"PASSWORD", 8, &c);
     } else {
         write_ssh_string(payload, (unsigned char *)"none", 4, &c);
     }
 
     // Cipher and send
-    uint32_t pkt_size;
-    unsigned char *pkt = NULL;
-    build_cipher_pkt(payload, c, &pkt, &pkt_size, s);
-    write(s->fd, pkt, pkt_size);
-    free(pkt);
+    send_cipher_packet(payload, c, s);
+
     // read resp
     unsigned char resp[512];
     ssize_t n = read_cipher_pkt(resp, 512, s);

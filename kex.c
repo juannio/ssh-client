@@ -7,11 +7,12 @@
 #include <string.h>    // memcpy
 #include <unistd.h>    // read, write
 
-#include "crypto.h"   // write_ssh_sessiontring
-#include "helpers.h"  // print_hex
-#include "mystring.h" // my_strlen, line_len
-#include "net.h"      // write_ssh_sessiontring
-#include "packet.h"   // write_ssh_sessiontring
+#include "crypto.h"      // write_ssh_sessiontring
+#include "helpers.h"     // print_hex
+#include "mystring.h"    // my_strlen, line_len
+#include "net.h"         // write_ssh_sessiontring
+#include "packet.h"      // write_ssh_sessiontring
+#include "ssh_message.h" // write_ssh_sessiontring
 
 static int parse_name_list(unsigned char *packet_body, uint32_t *c, ssize_t total_read) {
     const int LEN_BYTES = 4;
@@ -121,7 +122,7 @@ static void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh
     // reserved                                     (4 bytes)
     // padding
 
-    const uint8_t PROP_MESSAGE_TYPE = 20;
+    const uint8_t PROP_MESSAGE_TYPE = SSH_MSG_KEXINIT;
     const char *PROP_COOKIES = "abcdefghijklmnop";
 
     char *prop_name_lists[] = {
@@ -138,7 +139,7 @@ static void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh
     };
 
     // Get pkt len
-    uint32_t payload_len = +sizeof(PROP_MESSAGE_TYPE) + my_strlen(PROP_COOKIES);
+    uint32_t payload_len = +SSH_MSG_TYPE_SIZE + my_strlen(PROP_COOKIES);
     const int NAME_LISTS_QTY = 10;
     for (int i = 0; i < NAME_LISTS_QTY; i++) {
         payload_len += get_name_list_total_len(prop_name_lists[i]);
@@ -150,8 +151,8 @@ static void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh
 
     // message_type (1 byte). Here starts the payload
     uint32_t payload_init_offset = c;
-    memcpy(payload + c, &PROP_MESSAGE_TYPE, sizeof(PROP_MESSAGE_TYPE));
-    c += sizeof(PROP_MESSAGE_TYPE);
+    memcpy(payload + c, &PROP_MESSAGE_TYPE, SSH_MSG_TYPE_SIZE);
+    c += SSH_MSG_TYPE_SIZE;
 
     // cookies (16 bytes)
     memcpy(payload + c, PROP_COOKIES, my_strlen(PROP_COOKIES));
@@ -189,15 +190,14 @@ static void build_kex_ecdh_init(unsigned char *client_public, unsigned char **pa
                                 uint32_t *packet_size) {
 
     // Build payload
-    const uint8_t prop_MESSAGE_TYPE = 30;
     uint32_t prop_key_len = crypto_scalarmult_curve25519_BYTES;
 
-    uint32_t payload_len = sizeof(prop_MESSAGE_TYPE) + sizeof(prop_key_len) + prop_key_len;
+    uint32_t payload_len = SSH_MSG_TYPE_SIZE + sizeof(prop_key_len) + prop_key_len;
     unsigned char payload[payload_len];
     uint32_t c = 0;
 
-    payload[c] = prop_MESSAGE_TYPE;
-    c += sizeof(prop_MESSAGE_TYPE);
+    payload[c] = SSH_MSG_KEX_ECDH_INIT;
+    c += SSH_MSG_TYPE_SIZE;
     write_ssh_string(payload, client_public, prop_key_len, &c);
 
     // Wrap packet around payload
@@ -273,12 +273,12 @@ static int read_kex_ecdh_reply(ssh_session *s) {
 static int build_new_keys_packet(ssh_session *s) {
 
     // Payload
-    const uint8_t t = 21;
+    uint8_t t = SSH_MSG_NEWKEYS;
 
     // Wrap packet around payload
     uint32_t packet_size;
     unsigned char *packet = NULL;
-    build_plain_pkt((unsigned char *)&t, sizeof(t), &packet, &packet_size);
+    build_plain_pkt((unsigned char *)&t, SSH_MSG_TYPE_SIZE, &packet, &packet_size);
     if (packet == NULL) {
         return 1;
     }
