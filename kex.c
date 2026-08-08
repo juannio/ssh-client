@@ -161,9 +161,7 @@ static void build_kexinit_pkt(unsigned char **packet, uint32_t *packet_size, ssh
     // Name lists. [-----4 bytes- len -----][---Name list content---]
     for (int i = 0; i < NAME_LISTS_QTY; i++) {
         uint32_t name_list_len = (uint32_t)my_strlen(prop_name_lists[i]);
-        uint32_t big_endian_nl_len = htonl(name_list_len);
-        memcpy(payload + c, &big_endian_nl_len, sizeof(uint32_t));
-        c += sizeof(uint32_t);
+        cpy_uint32_big_endian(name_list_len, payload, &c);
         memcpy(payload + c, prop_name_lists[i], name_list_len);
         c += name_list_len;
     }

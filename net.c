@@ -8,6 +8,8 @@
 
 #include "net.h"
 
+#define UINT32_T_SIZE 4
+
 static int create_socket(void) {
     // Create socket
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -49,4 +51,10 @@ ssize_t read_n_bytes(int fd, unsigned char *buf, uint32_t n) {
         total_read += r;
     }
     return total_read;
+}
+
+void cpy_uint32_big_endian(uint32_t src, unsigned char *dest, uint32_t *c) {
+    uint32_t big_endian_src = htonl(src);
+    memcpy(dest + *c, &big_endian_src, UINT32_T_SIZE);
+    *c += UINT32_T_SIZE;
 }

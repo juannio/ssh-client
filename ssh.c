@@ -86,7 +86,8 @@ int main(void) {
     user_auth_req(&s);
 
     // Channel
-    channel_open(&s);
+    if (channel_open(&s) < 0)
+        return -1;
 
     close(s.fd);
     return 0;

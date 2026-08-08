@@ -3,6 +3,7 @@
 #include "cipher.h"
 #include "helpers.h"
 #include "mystring.h"
+#include "net.h"
 #include "packet.h"
 #include "ssh_message.h"
 #include <arpa/inet.h>
@@ -31,25 +32,16 @@ static void build_channel_open_req(ssh_session *s) {
 
     write_ssh_string(payload, (unsigned char *)ch_type, my_strlen(ch_type), &c);
 
-    sender_ch = htonl(sender_ch);
-    memcpy(payload + c, &sender_ch, sizeof(sender_ch));
-    c += sizeof(sender_ch);
-
-    init_window_size = htonl(init_window_size);
-    memcpy(payload + c, &init_window_size, sizeof(init_window_size));
-    c += sizeof(init_window_size);
-
-    max_pkt_size = htonl(max_pkt_size);
-    memcpy(payload + c, &max_pkt_size, sizeof(max_pkt_size));
-    c += sizeof(max_pkt_size);
+    cpy_uint32_big_endian(sender_ch, payload, &c);
+    cpy_uint32_big_endian(init_window_size, payload, &c);
+    cpy_uint32_big_endian(max_pkt_size, payload, &c);
 
     // Cipher and send
     send_cipher_packet(payload, c, s);
 }
 
-static void read_channel_open_confirmation(ssh_session *s) {
-    uint32_t pkt_len = 1048;
-    unsigned char pkt[pkt_len];
+static int read_channel_open_confirmation(ssh_session *s) {
+    unsigned char pkt[MAX_PKT_SIZE];
 
     // TODO: After auth accept from server, send and recv messages with server are async,
     // this means server can send any packet whenever it needs to, so we cannot expect
@@ -57,9 +49,9 @@ static void read_channel_open_confirmation(ssh_session *s) {
     // from now on). We need to create a component: Dispatcher, a loop component that constantly
     // checks the streams in FD filtering the needed packets reading the **type** value on them.
 
-    ssize_t n = read_message_type(pkt, pkt_len, SSH_MSG_CHANNEL_OPEN_CONFIRMATION, s);
+    ssize_t n = read_message_type(pkt, MAX_PKT_SIZE, SSH_MSG_CHANNEL_OPEN_CONFIRMATION, s);
     if (n < 0)
-        fprintf(stderr, "MESSAGE TYPE ERR\n");
+        return -1;
     // print_hex(pkt, n);
 
     // On server CHANNEL_OPEN_CONFIRMATION response, Payload[6]
@@ -69,6 +61,7 @@ static void read_channel_open_confirmation(ssh_session *s) {
     memcpy(&s->srv_ch_id, &pkt[6], UINT32_T_SIZE);
 }
 
+// Channel request header [ message type ][ channel ][ request type ][ want reply ]
 static void get_ch_req_header(unsigned char *payload, uint32_t *c, uint8_t msg_t, uint32_t ch,
                               char *req_name, uint8_t want_reply) {
 
@@ -90,7 +83,7 @@ int req_pty(ssh_session *s) {
 
     // Tell srv that must return SSH_MSG_CHANNEL_SUCCESS
     uint8_t want_reply = 0x01; // true
-    uint32_t msg_t = SSH_MSG_CHANNEL_REQUEST;
+    uint8_t msg_t = SSH_MSG_CHANNEL_REQUEST;
     unsigned char payload[128];
     uint32_t c = 0;
 
@@ -100,22 +93,36 @@ int req_pty(ssh_session *s) {
     // Rest of the payload for pty-req
     write_ssh_string(payload, (unsigned char *)"xterm-256color", 14, &c);
 
+    uint32_t cols = 80;
+    uint32_t rows = 24;
+    uint32_t w_px = 0;
+    uint32_t h_px = 0;
+
+    cpy_uint32_big_endian(cols, payload, &c);
+    cpy_uint32_big_endian(rows, payload, &c);
+    cpy_uint32_big_endian(w_px, payload, &c);
+    cpy_uint32_big_endian(h_px, payload, &c);
+
+    write_ssh_string(payload, (unsigned char *)"", 0, &c);
+
     //. CIPHER AND SEND
     send_cipher_packet(payload, c, s);
 
     // Read response
-    unsigned char ch_success[512];
-    ssize_t n = read_message_type(ch_success, 512, SSH_MSG_CHANNEL_SUCCESS, s);
+    unsigned char ch_success[MAX_PKT_SIZE];
+    ssize_t n = read_message_type(ch_success, MAX_PKT_SIZE, SSH_MSG_CHANNEL_SUCCESS, s);
+    if (n < 0)
+        return -1;
     return 0;
 }
 
 int req_shell(ssh_session *s) {
 
-    //. PAYLOAD pty-req
+    //. PAYLOAD shell-req
 
     // Tell srv that must return SSH_MSG_CHANNEL_SUCCESS
     uint8_t want_reply = 0x01; // true
-    uint32_t msg_t = SSH_MSG_CHANNEL_REQUEST;
+    uint8_t msg_t = SSH_MSG_CHANNEL_REQUEST;
     unsigned char payload[128];
     uint32_t c = 0;
 
@@ -126,8 +133,10 @@ int req_shell(ssh_session *s) {
     send_cipher_packet(payload, c, s);
 
     // Read response
-    unsigned char ch_success[512];
-    ssize_t n = read_message_type(ch_success, 512, SSH_MSG_CHANNEL_SUCCESS, s);
+    unsigned char ch_success[MAX_PKT_SIZE];
+    ssize_t n = read_message_type(ch_success, MAX_PKT_SIZE, SSH_MSG_CHANNEL_SUCCESS, s);
+    if (n < 0)
+        return -1;
     return 0;
 }
 
@@ -143,13 +152,16 @@ int channel_open(ssh_session *s) {
     build_channel_open_req(s);
 
     // response (confirmation)
-    read_channel_open_confirmation(s);
+    if (read_channel_open_confirmation(s) < 0)
+        return -1;
 
     // Request PTY
-    req_pty(s);
+    if (req_pty(s) < 0)
+        return -1;
 
     // Request Shell
-    req_shell(s);
+    if (req_shell(s) < 0)
+        return -1;
 
     // read resp
     /* unsigned char ch_success[512];

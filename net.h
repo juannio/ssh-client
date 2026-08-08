@@ -6,4 +6,5 @@
 
 int connect_to_socket(ssh_session *session);
 ssize_t read_n_bytes(int fd, unsigned char *buf, uint32_t n);
+void cpy_uint32_big_endian(uint32_t src, unsigned char *dest, uint32_t *c);
 #endif

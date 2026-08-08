@@ -35,5 +35,6 @@ enum ssh_msg_type {
 };
 
 #define SSH_MSG_TYPE_SIZE 1
+#define MAX_PKT_SIZE 35000
 
 #endif

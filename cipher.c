@@ -109,8 +109,7 @@ static void build_cipher_pkt(unsigned char *payload, uint32_t payload_len, unsig
     *packet = malloc(*packet_size);
     uint32_t packet_c = 0;
 
-    memcpy(*packet, &body_len_be, sizeof(body_len_be));
-    packet_c += sizeof(body_len_be);
+    cpy_uint32_big_endian(body_len, *packet, &packet_c);
 
     memcpy(*packet + packet_c, ciphertext, ciphertext_len);
 }

@@ -57,12 +57,13 @@ void write_random_bytes(unsigned char *buf, uint8_t qty, uint32_t *c) {
     }
 }
 
+// ssh string: [ string len ][ string ]
 void write_ssh_string(unsigned char *dest, unsigned char *src, uint32_t src_length, uint32_t *c) {
 
-    uint32_t src_length_htonl = htonl(src_length);
-    memcpy(dest + *c, &src_length_htonl, sizeof(src_length));
-    *c += sizeof(src_length);
+    // [ string len ]
+    cpy_uint32_big_endian(src_length, dest, c);
 
+    // [ string ]
     memcpy(dest + *c, src, src_length);
     *c += src_length;
 }
@@ -91,9 +92,7 @@ void build_plain_pkt(unsigned char *payload, uint32_t payload_len, unsigned char
     uint32_t c = 0;
 
     // body len
-    body_len = htonl(body_len);
-    memcpy(*packet + c, &body_len, sizeof(body_len));
-    c += sizeof(body_len);
+    cpy_uint32_big_endian(body_len, *packet, &c);
 
     // padding len
     memcpy(*packet + c, &pad_len, sizeof(pad_len));
@@ -112,10 +111,9 @@ void write_mpint(unsigned char *dest, unsigned char *num, uint32_t len, uint32_t
     // If first byte of secret is  >= 0x80, then mpint is negative
     // Needs to be positive
     int needs_pad = (num[0] >= 0x80) ? 1 : 0;
-    uint32_t total_len = htonl(len + needs_pad);
+    uint32_t total_len = len + needs_pad;
 
-    memcpy(dest + *c, &total_len, sizeof(uint32_t));
-    *c += sizeof(uint32_t);
+    cpy_uint32_big_endian(total_len, dest, c);
 
     // Attach 0x00 (positive) at begining
     if (needs_pad) {
