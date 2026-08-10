@@ -16,6 +16,9 @@ typedef struct {
 typedef struct {
     int fd;
 
+    unsigned char username[32];
+    unsigned char host[12];
+
     unsigned char session_id[32];
     ssh_string client_banner;
     ssh_string srv_banner;

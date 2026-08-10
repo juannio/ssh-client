@@ -18,10 +18,29 @@
 #include "packet.h"
 #include "ssh_session.h"
 
-int main(void) {
+int main(int argc, char **argv) {
 
     ssh_session s;
     memset(&s, 0, sizeof(s));
+
+    if (argc < 2) {
+        fprintf(stderr, "usage: ssh user@host\n");
+        return 1;
+    }
+
+    char *at = strchr(argv[1], '@');
+
+    if (at == NULL) {
+        fprintf(stderr, "usage: ssh user@host\n");
+        return 1;
+    }
+
+    // TODO validate len
+    uint32_t user_len = at - argv[1];
+    memcpy(s.username, argv[1], user_len);
+    s.username[user_len] = '\0';
+
+    memcpy(s.host, at + 1, my_strlen(at + 1));
 
     if (sodium_init() < 0) {
         perror("Sodium error");

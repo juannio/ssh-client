@@ -53,8 +53,17 @@ ssize_t read_n_bytes(int fd, unsigned char *buf, uint32_t n) {
     return total_read;
 }
 
+// Convert to BE and put it into package
 void cpy_uint32_big_endian(uint32_t src, unsigned char *dest, uint32_t *c) {
     uint32_t big_endian_src = htonl(src);
     memcpy(dest + *c, &big_endian_src, UINT32_T_SIZE);
     *c += UINT32_T_SIZE;
+}
+
+// Extract BE from packet
+void extract_uint32_big_endian(uint32_t *dest, unsigned char *src) {
+    uint32_t be_src;
+    memcpy(&be_src, src, UINT32_T_SIZE);
+    be_src = ntohl(be_src);
+    memcpy(dest, &be_src, UINT32_T_SIZE);
 }

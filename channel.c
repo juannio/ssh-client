@@ -1,6 +1,7 @@
 
 #include "channel.h"
 #include "cipher.h"
+#include "event.h"
 #include "helpers.h"
 #include "mystring.h"
 #include "net.h"
@@ -59,6 +60,7 @@ static int read_channel_open_confirmation(ssh_session *s) {
 
     // Save it as big endian
     memcpy(&s->srv_ch_id, &pkt[6], UINT32_T_SIZE);
+    return 0;
 }
 
 // Channel request header [ message type ][ channel ][ request type ][ want reply ]
@@ -154,6 +156,7 @@ int channel_open(ssh_session *s) {
     // response (confirmation)
     if (read_channel_open_confirmation(s) < 0)
         return -1;
+    printf("open conf ok\n");
 
     // Request PTY
     if (req_pty(s) < 0)
@@ -163,15 +166,9 @@ int channel_open(ssh_session *s) {
     if (req_shell(s) < 0)
         return -1;
 
-    // read resp
-    /* unsigned char ch_success[512];
-    ssize_t n = read_message_type(ch_success, 512, SSH_MSG_CHANNEL_SUCCESS, s);
+    // After  requesting shell, we multiplex our IO, handling async
+    // server messages and keyboard input
+    run_event(s);
 
-    unsigned char ch_data[512];
-    ssize_t nn = read_message_type(ch_data, 512, SSH_MSG_CHANNEL_DATA, s);
-
-    unsigned char eof[512];
-    ssize_t nnn = read_message_type(eof, 512, SSH_MSG_CHANNEL_EOF, s);
- */
     return 0;
 }
